@@ -2,11 +2,10 @@
 #
 # 1. A role that Snowflake's storage integration assumes to read the raw zone.
 #    Snowflake only gives you its IAM user ARN and external ID after the
-#    integration exists (week 2), so this is a two-step setup:
-#    apply now with the snowflake_* variables unset, create the integration
-#    with the role ARN from the outputs, run DESC INTEGRATION, set the two
-#    variables, then apply again.
-# 2. A policy for the ingestion job that copies files into the raw zone.
+#    integration exists, so this is a two-step setup: apply now with the
+#    snowflake_* variables unset, apply infra/snowflake with the role ARN from
+#    the outputs, copy its two outputs into terraform.tfvars, then apply again.
+# 2. A role and policy for the ingestion job that copies files into the raw zone.
 
 locals {
   snowflake_trust_ready = var.snowflake_iam_user_arn != null && var.snowflake_external_id != null
@@ -85,8 +84,8 @@ resource "aws_iam_role_policy_attachment" "snowflake_read" {
   policy_arn = aws_iam_policy.snowflake_read.arn
 }
 
-# Not attached to anything yet. Week 2 decides whether the ingestion job runs
-# as Vishal's own profile or a dedicated role, and attaches this policy there.
+# The ingestion job (python -m ingestion, later run by Airflow) uses its own
+# role instead of your personal profile, so it can only touch what it needs.
 data "aws_iam_policy_document" "ingest_write" {
   statement {
     sid       = "WriteRawAndQuarantine"
@@ -101,10 +100,55 @@ data "aws_iam_policy_document" "ingest_write" {
     actions   = ["s3:ListBucket"]
     resources = [aws_s3_bucket.raw.arn]
   }
+
+  # NOAA's bucket is public, but it is in another AWS account. A request signed
+  # by this role is allowed only if this policy also allows it.
+  statement {
+    sid       = "ReadNoaaFiles"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["arn:aws:s3:::noaa-ghcn-pds/*"]
+  }
+
+  # Without list access, S3 answers a missing NOAA file with 403 instead of 404.
+  statement {
+    sid       = "ListNoaaBucket"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::noaa-ghcn-pds"]
+  }
 }
 
 resource "aws_iam_policy" "ingest_write" {
   name        = "${var.project_name}-ingest-write-raw"
-  description = "For the ingestion job: write to the raw zone and move failed files to quarantine."
+  description = "For the ingestion job: copy NOAA files into the raw zone and move failed files to quarantine."
   policy      = data.aws_iam_policy_document.ingest_write.json
+}
+
+# Any principal in this account that is itself allowed sts:AssumeRole (your
+# own admin profile, for example) can take on this role. No access keys are
+# created: the AWS CLI and boto3 swap your profile for short-lived role
+# credentials through a profile with role_arn and source_profile.
+data "aws_iam_policy_document" "ingest_trust" {
+  statement {
+    sid     = "AssumeFromThisAccount"
+    effect  = "Allow"
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+}
+
+resource "aws_iam_role" "ingest" {
+  name               = "${var.project_name}-ingest"
+  description        = "Runs python -m ingestion: NOAA to the raw zone, checks and quarantine."
+  assume_role_policy = data.aws_iam_policy_document.ingest_trust.json
+}
+
+resource "aws_iam_role_policy_attachment" "ingest_write" {
+  role       = aws_iam_role.ingest.name
+  policy_arn = aws_iam_policy.ingest_write.arn
 }
