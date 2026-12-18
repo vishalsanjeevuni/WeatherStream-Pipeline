@@ -1,0 +1,37 @@
+name: v2 checks
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - ".github/workflows/v2-ci.yml"
+  push:
+    branches:
+      - v2-batch-warehouse
+    paths:
+      - "infra/**"
+      - ".github/workflows/v2-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: Terraform format and validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive -diff
+
+      - name: Initialize without a backend or credentials
+        run: terraform init -backend=false -input=false
+
+      - name: Validate
+        run: terraform validate -no-color
