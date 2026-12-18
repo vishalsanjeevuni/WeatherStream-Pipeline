@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+
+budget_alert_email = "you@example.com"
+budget_limit_usd   = 10
+
+# Week 2, after creating the Snowflake storage integration: run
+# DESC INTEGRATION <name>; in Snowflake and copy these two values, then apply again.
+# snowflake_iam_user_arn = "arn:aws:iam::123456789012:user/example"
+# snowflake_external_id  = "EXAMPLE_SFCRole=1_example"
