@@ -1,0 +1,10 @@
+# Lint and format settings for the v2 ingestion code. v1 is not linted.
+line-length = 100
+target-version = "py311"
+
+[lint]
+# pycodestyle, pyflakes, import order, bugbear and pyupgrade
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[lint.isort]
+known-first-party = ["ingestion"]

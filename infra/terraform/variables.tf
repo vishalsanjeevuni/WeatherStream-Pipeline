@@ -33,13 +33,13 @@ variable "budget_alert_email" {
 }
 
 variable "snowflake_iam_user_arn" {
-  description = "STORAGE_AWS_IAM_USER_ARN from DESC INTEGRATION in Snowflake. Leave null until the storage integration exists (week 2)."
+  description = "storage_aws_iam_user_arn output of infra/snowflake. Leave null until that is applied."
   type        = string
   default     = null
 }
 
 variable "snowflake_external_id" {
-  description = "STORAGE_AWS_EXTERNAL_ID from DESC INTEGRATION in Snowflake. Leave null until the storage integration exists (week 2)."
+  description = "storage_aws_external_id output of infra/snowflake. Leave null until that is applied."
   type        = string
   default     = null
 }

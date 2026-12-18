@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars (gitignored). The first two values come from
+# `terraform output` in infra/terraform.
+
+snowflake_role_arn = "arn:aws:iam::123456789012:role/weatherstream-snowflake-s3-read"
+raw_bucket_url     = "s3://weatherstream-raw-123456789012/ghcn/"
+
+# Optional:
+# user_name            = "YOUR_SNOWFLAKE_USER"
+# monthly_credit_quota = 10
+# ghcn_csv_skip_header = 0

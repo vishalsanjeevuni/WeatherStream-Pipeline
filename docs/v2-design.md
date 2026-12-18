@@ -31,7 +31,7 @@ flowchart LR
 - **Files used:** `csv.gz/by_year/YYYY.csv.gz`, one file per year with one row per station, day and element, and `ghcnd-stations.txt`, the fixed-width station list.
 - **Elements kept:** TMAX and TMIN (tenths of °C), PRCP (tenths of mm), SNOW and SNWD (mm). Units are from NOAA's GHCN-Daily readme; confirm them against a real file in week 1.
 - **Why it fits:** years of history for a real backfill, and the current year's file is rewritten every day, so each load has to handle changed rows and be safe to rerun.
-- **To confirm in week 1:** the exact column list and whether the yearly file has a header row. Expected columns: station ID, date, element, value, measurement flag, quality flag, source flag, observation time.
+- **To confirm in week 1:** the exact column list and whether the yearly file has a header row. Expected columns: station ID, date, element, value, measurement flag, quality flag, source flag, observation time. Also confirm the path: NOAA's AWS readme shows `csv.gz/YYYY.csv.gz`, without `by_year/`. The ingestion script takes either (`--noaa-prefix`), and its checks accept a file with or without a header and record which.
 - **Backfill:** open question. Proposal: the last three full years plus the current year, widened once costs are known.
 
 ## Raw zone (S3)
@@ -85,12 +85,12 @@ Tasks retry with backoff. A failure sends an alert (email or Slack webhook, deci
 ## Infrastructure (Terraform)
 
 - **Week 1 (`infra/terraform`):** S3 raw bucket (private, encrypted, versioned, HTTPS only, lifecycle rules), the IAM role and policy that let Snowflake read the bucket, a policy for the ingestion job to write to it, and a monthly AWS budget alert.
-- **Week 2:** the Snowflake provider: database, schemas, X-Small warehouse with 60-second auto-suspend, resource monitor, roles, storage integration and stage.
+- **Week 2 (`infra/snowflake`, a separate root with its own state):** the Snowflake provider: database, schemas, X-Small warehouse with 60-second auto-suspend, resource monitor, roles, storage integration, file format and stage. In `infra/terraform`, a `weatherstream-ingest` role for the ingestion job.
 - State is local for now (gitignored).
 
 ## CI (GitHub Actions)
 
-Week 1: `terraform fmt -check` and `terraform validate`. Later weeks add Python lint and unit tests, `dbt parse` and an Airflow DAG import test.
+Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `infra/snowflake`, plus ruff and pytest for `ingestion/`. Later weeks add `dbt parse` and an Airflow DAG import test.
 
 ## Cost guardrails
 
@@ -108,6 +108,8 @@ Week 1: `terraform fmt -check` and `terraform validate`. Later weeks add Python 
 | Kafka v1 | Leave as is | Reroute into S3 | Not one of the gaps; stays as v1 |
 | Snowflake trial | Start on load week | Start in week 1 | 30-day window has to cover the demo week |
 | Spark | Leave out | Add to the project | Covered by DP-750 study |
+| Ingestion credentials | Its own IAM role, assumed from your profile | Your personal profile, or an IAM user with keys | Least privilege, and no long-lived keys |
+| Snowflake Terraform | Separate root (`infra/snowflake`) | Same root as AWS | Separate state and credentials; a Snowflake change never needs AWS access |
 
 ## Weekly plan
 

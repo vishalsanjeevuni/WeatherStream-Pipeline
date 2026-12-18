@@ -1,0 +1,5 @@
+# Lint and unit tests for the v2 ingestion code. CI installs this file.
+-r requirements.txt
+moto[s3]>=5,<6
+pytest>=8,<10
+ruff==0.16.9
