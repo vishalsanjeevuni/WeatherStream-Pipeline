@@ -1,0 +1,3 @@
+# dbt for the v2 warehouse. Python 3.11 or later. CI installs this file to run dbt parse.
+dbt-core==1.12.8
+dbt-snowflake==1.12.6

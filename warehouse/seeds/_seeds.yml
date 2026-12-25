@@ -1,0 +1,38 @@
+seeds:
+  - name: dim_element
+    description: >
+      One row per element the warehouse keeps. A seed: a small reference table
+      kept in git and loaded with dbt seed. It is the one place units live:
+      staging keeps only these elements, and the fact table multiplies the raw
+      value by scale_factor. Raw units are from NOAA's GHCN-Daily readme. The
+      plausible bounds sit just outside the world records for each element, so
+      a value beyond them is a NOAA error or a unit bug.
+    config:
+      column_types:
+        element: varchar
+        element_name: varchar
+        raw_unit: varchar
+        scale_factor: number(4, 1)
+        unit: varchar
+        plausible_min: number(8, 1)
+        plausible_max: number(8, 1)
+    columns:
+      - name: element
+        description: NOAA element code, for example TMAX.
+        data_tests:
+          - unique
+          - not_null
+      - name: element_name
+        description: What the element measures.
+      - name: raw_unit
+        description: Unit of the value in NOAA's files.
+      - name: scale_factor
+        description: Multiply the raw value by this to get the value in unit.
+        data_tests:
+          - not_null
+      - name: unit
+        description: Unit of the value in fct_daily_observation.
+      - name: plausible_min
+        description: Lowest believable value, in unit. Used by assert_plausible_observation_values.
+      - name: plausible_max
+        description: Highest believable value, in unit. Used by assert_plausible_observation_values.

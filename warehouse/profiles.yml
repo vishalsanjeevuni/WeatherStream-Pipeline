@@ -1,0 +1,22 @@
+# How dbt connects to Snowflake. No secrets in this file: the values that are
+# personal come from the same environment variables Terraform uses
+# (infra/snowflake/README.md, "Connect Terraform to Snowflake").
+#
+# dbt finds this file because you run it from the warehouse/ folder.
+weatherstream:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ORGANIZATION_NAME') }}-{{ env_var('SNOWFLAKE_ACCOUNT_NAME') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      # Key-pair sign-in: the text of the private key, as exported for Terraform.
+      private_key: "{{ env_var('SNOWFLAKE_PRIVATE_KEY') }}"
+      # dbt runs as the TRANSFORMER role: it can read LANDING and build in
+      # STAGING and MARTS, nothing else (infra/snowflake/roles.tf).
+      role: WEATHERSTREAM_TRANSFORMER
+      warehouse: WEATHERSTREAM_WH
+      database: WEATHERSTREAM
+      schema: STAGING
+      threads: 4
+      query_tag: weatherstream-dbt

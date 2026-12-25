@@ -1,0 +1,105 @@
+models:
+  - name: fct_daily_observation
+    description: >
+      One row per station, date and element, with the value in standard units.
+      The center of the star schema: join to dim_station, dim_date and
+      dim_element on their keys.
+    config:
+      contract:
+        enforced: true
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [station_id, observation_date, element]
+    columns:
+      - name: station_id
+        data_type: varchar
+        constraints:
+          - type: not_null
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_id
+      - name: observation_date
+        data_type: date
+        constraints:
+          - type: not_null
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: element
+        data_type: varchar
+        constraints:
+          - type: not_null
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_element')
+                field: element
+      - name: value
+        data_type: number(12, 1)
+        description: Value in dim_element.unit (degrees C or mm).
+        constraints:
+          - type: not_null
+      - name: m_flag
+        data_type: varchar
+      - name: q_flag
+        data_type: varchar
+        description: NOAA quality flag. Empty when the value passed NOAA's own checks.
+      - name: s_flag
+        data_type: varchar
+      - name: obs_time
+        data_type: varchar
+      - name: ingest_date
+        data_type: date
+        constraints:
+          - type: not_null
+
+  - name: dim_station
+    description: One row per weather station.
+    columns:
+      - name: station_id
+        data_tests:
+          - unique
+          - not_null
+      - name: station_name
+      - name: country_code
+        description: FIPS country code, the first two characters of the station ID.
+      - name: state_code
+        description: US state or Canadian province code. Empty elsewhere.
+      - name: latitude
+      - name: longitude
+      - name: elevation_m
+        description: Elevation in metres. Null when NOAA does not know it.
+
+  - name: dim_date
+    description: One row per calendar day, from var('dim_date_start') to the end of the current year.
+    columns:
+      - name: date_day
+        data_tests:
+          - unique
+          - not_null
+
+unit_tests:
+  - name: fct_daily_observation_converts_to_standard_units
+    description: Raw values are multiplied by the element's scale factor.
+    model: fct_daily_observation
+    given:
+      - input: ref('stg_ghcn__daily_observation')
+        rows:
+          - {station_id: USW00094728, observation_date: "2026-01-05", element: TMAX, value_raw: 253}
+          - {station_id: USW00094728, observation_date: "2026-01-05", element: PRCP, value_raw: 41}
+          - {station_id: USW00094728, observation_date: "2026-01-05", element: SNOW, value_raw: 40}
+      - input: ref('dim_element')
+        rows:
+          - {element: TMAX, scale_factor: 0.1}
+          - {element: PRCP, scale_factor: 0.1}
+          - {element: SNOW, scale_factor: 1}
+    expect:
+      rows:
+        - {element: TMAX, value: 25.3}
+        - {element: PRCP, value: 4.1}
+        - {element: SNOW, value: 40.0}

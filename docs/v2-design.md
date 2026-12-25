@@ -60,13 +60,17 @@ A file that fails moves to `quarantine/`, the run stops, and an alert goes out.
 ## Loading into Snowflake
 
 - A storage integration and an external stage on the raw bucket, using the IAM role Terraform creates.
-- `COPY INTO` a landing table that also records the file name and load time. Every run's files have a new path, so a changed file is never skipped and the same file is never loaded twice.
-- `MERGE` from the newest landing load into the staging table on station, date and element: changed values are updated and new rows are inserted. Running the same day twice gives the same result.
+- `COPY INTO` a landing table that also records the file name and load time. Every run's files have a new path, so a changed file is never skipped and the same file is never loaded twice. Week 3: `warehouse/load/`, plain SQL run as the loader role. Landing columns are all text; typing happens in staging.
+- `MERGE` from the newest landing load into the staging table on station, date and element: changed values are updated and new rows are inserted. Running the same day twice gives the same result. Week 3: this is the dbt incremental model `stg_ghcn__daily_observation`. It reads only rows loaded since its last run, keeps the newest copy of each year's file, and dbt writes the `MERGE` from its unique key. MERGE never deletes, so a row NOAA drops stays until `dbt build --full-refresh`, which rebuilds each year from its newest copy.
 
 ## Data model (dbt)
 
+Week 3 builds this in `warehouse/` (not yet run against Snowflake).
+
 | Model | Grain | Notes |
 |---|---|---|
+| `stg_ghcn__daily_observation` | one row per station, date and element | incremental MERGE; raw units; contract enforced |
+| `stg_ghcn__stations` | one row per station | view: fields cut from the fixed-width list, newest copy of each station |
 | `fct_daily_observation` | one row per station, date and element | value converted to standard units, NOAA flags kept |
 | `dim_station` | one row per station | from `ghcnd-stations.txt`: name, country, state, latitude, longitude, elevation |
 | `dim_date` | one row per day | generated calendar |
@@ -78,9 +82,9 @@ A file that fails moves to `quarantine/`, the run stops, and an alert goes out.
 
 Airflow runs locally with Docker Compose. One daily DAG:
 
-`copy_to_raw` → `check_raw_files` → `copy_into_landing` → `merge_staging` → `dbt_build` → `notify`
+`copy_to_raw` → `check_raw_files` → `copy_into_landing` → `dbt_build` → `notify`
 
-Tasks retry with backoff. A failure sends an alert (email or Slack webhook, decided in week 4). The backfill runs the same DAG once per year.
+The DAG is planned for week 4. Since week 3 the staging `MERGE` is a dbt model, so `dbt_build` runs it and there is no separate `merge_staging` task. Tasks retry with backoff. A failure sends an alert (email or Slack webhook, decided in week 4). The backfill runs the same DAG once per year.
 
 ## Infrastructure (Terraform)
 
@@ -90,7 +94,7 @@ Tasks retry with backoff. A failure sends an alert (email or Slack webhook, deci
 
 ## CI (GitHub Actions)
 
-Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `infra/snowflake`, plus ruff and pytest for `ingestion/`. Later weeks add `dbt parse` and an Airflow DAG import test.
+Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `infra/snowflake`, plus ruff and pytest for `ingestion/`. Week 3: `dbt parse` for `warehouse/`, failing on any warning. Week 4 adds an Airflow DAG import test.
 
 ## Cost guardrails
 
@@ -110,6 +114,8 @@ Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `i
 | Spark | Leave out | Add to the project | Covered by DP-750 study |
 | Ingestion credentials | Its own IAM role, assumed from your profile | Your personal profile, or an IAM user with keys | Least privilege, and no long-lived keys |
 | Snowflake Terraform | Separate root (`infra/snowflake`) | Same root as AWS | Separate state and credentials; a Snowflake change never needs AWS access |
+| Staging MERGE | dbt incremental model with a unique key | Hand-written `MERGE` run before dbt | dbt writes the `MERGE`; the contract and tests cover staging; one tool owns every transformation |
+| Landing columns | All text, plus file path, line and load time | Typed columns | `COPY INTO` never fails on a type, and typing lives in one place, under the contract |
 
 ## Weekly plan
 
@@ -119,7 +125,7 @@ Claude drafts one pull request per week. Vishal reviews it and runs the steps th
 |---|---|---|
 | Dec 21 | This design, `CLAUDE.md`, Terraform for S3, IAM and the budget alert, CI | Review; confirm the CSV columns; `terraform apply` |
 | Dec 28 | Ingestion script and file checks with unit tests; Terraform for Snowflake objects | Sat Jan 2: start the Snowflake trial; apply; back-fill one year |
-| Jan 4 | dbt project: staging, star schema, tests, data contract | `dbt build` against Snowflake |
+| Jan 4 | Landing tables and `COPY INTO`; dbt project: staging, star schema, tests, data contract | Load landing; `dbt build` against Snowflake; rerun both and compare counts |
 | Jan 11 | Airflow in Docker Compose, the daily DAG, safe reruns, failure alerts | Run the DAG; run the same day twice and confirm no duplicates |
 | Jan 18 | CI for Python, dbt and DAGs; README section; architecture diagram; cost notes | Review the README |
 | Jan 25 | Draft resume line, LinkedIn project text and site case study for review | Record the 60-second demo before the trial ends; rehearse the walk-through |
@@ -138,3 +144,4 @@ Claude drafts one pull request per week. Vishal reviews it and runs the steps th
 
 - How many years to back-fill? (Proposal above.)
 - Alert channel: email or a Slack webhook?
+- Landing growth: each night appends a full copy of the current year. Proposal: after a good `dbt build`, week 4 deletes landing rows older than the newest copy of each year. Staging never needs them, even for a full refresh.
