@@ -1,0 +1,30 @@
+# dbt project for WeatherStream v2: NOAA GHCN-Daily from the landing tables into
+# a star schema. See warehouse/README.md.
+name: weatherstream
+version: "1.0.0"
+profile: weatherstream
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: target
+clean-targets: ["target", "logs"]
+
+vars:
+  # First day in dim_date. Must be on or before Jan 1 of the earliest back-filled
+  # year, or the relationships test from the fact table to dim_date fails.
+  dim_date_start: "2020-01-01"
+
+models:
+  weatherstream:
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  weatherstream:
+    +schema: marts

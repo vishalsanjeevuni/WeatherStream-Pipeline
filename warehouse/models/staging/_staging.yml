@@ -1,0 +1,119 @@
+models:
+  - name: stg_ghcn__daily_observation
+    description: >
+      One row per station, date and element, for the elements in dim_element.
+      Incremental: each run merges only the newly loaded rows on station, date
+      and element, so a rerun gives the same table. Raw units, NOAA flags kept.
+    config:
+      # The data contract: dbt checks these column names and types before it
+      # builds, and Snowflake enforces the not_null constraints on every write.
+      contract:
+        enforced: true
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [station_id, observation_date, element]
+    columns:
+      - name: station_id
+        data_type: varchar
+        description: 11-character GHCN station ID.
+        constraints:
+          - type: not_null
+      - name: observation_date
+        data_type: date
+        constraints:
+          - type: not_null
+      - name: element
+        data_type: varchar
+        description: NOAA element code.
+        constraints:
+          - type: not_null
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TMAX", "TMIN", "PRCP", "SNOW", "SNWD"]
+      - name: value_raw
+        data_type: number(38, 0)
+        description: Value as NOAA publishes it, in the element's raw unit (dim_element.raw_unit).
+        constraints:
+          - type: not_null
+      - name: m_flag
+        data_type: varchar
+        description: NOAA measurement flag.
+      - name: q_flag
+        data_type: varchar
+        description: NOAA quality flag. Empty when the value passed NOAA's own checks.
+      - name: s_flag
+        data_type: varchar
+        description: NOAA source flag.
+      - name: obs_time
+        data_type: varchar
+        description: Observation time, HHMM. Often empty.
+      - name: ingest_date
+        data_type: date
+        description: Date of the ingestion run whose copy of the file this row came from.
+        constraints:
+          - type: not_null
+      - name: source_file
+        data_type: varchar
+        description: Path of the raw file in the stage.
+        constraints:
+          - type: not_null
+      - name: loaded_at
+        data_type: timestamp_ltz
+        description: When COPY INTO read the file. The incremental runs use it as a watermark.
+        constraints:
+          - type: not_null
+
+  - name: stg_ghcn__stations
+    description: One row per station from ghcnd-stations.txt, the newest copy of each.
+    columns:
+      - name: station_id
+        data_tests:
+          - unique
+          - not_null
+      - name: latitude
+        data_tests:
+          - not_null
+      - name: longitude
+        data_tests:
+          - not_null
+
+unit_tests:
+  # Runs inside Snowflake on made-up rows, so it needs no real data. It checks
+  # the rules that make reruns safe: the newest copy of a year's file wins, and
+  # there is one row per key.
+  - name: stg_daily_observation_keeps_newest_copy_of_each_year
+    description: >
+      Two nights' copies of the 2026 file are in landing. A value that changed
+      between them comes from the newer copy. A row that is only in the older
+      copy (NOAA dropped it) is gone. Elements not in dim_element are dropped.
+    model: stg_ghcn__daily_observation
+    # Test the full-refresh path: every landing row is read, so the two
+    # QUALIFY steps decide. The incremental filter is a plain WHERE on top.
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: source('ghcn', 'daily_raw')
+        rows:
+          - {station_id: USW00094728, obs_date: "20260105", element: TMAX, value: "25",
+             source_file: "by_year/ingest_date=2027-01-04/2026.csv.gz",
+             loaded_at: "2027-01-04 06:00:00"}
+          - {station_id: USW00094728, obs_date: "20260106", element: PRCP, value: "8",
+             source_file: "by_year/ingest_date=2027-01-04/2026.csv.gz",
+             loaded_at: "2027-01-04 06:00:00"}
+          - {station_id: USW00094728, obs_date: "20260105", element: TMAX, value: "31",
+             source_file: "by_year/ingest_date=2027-01-05/2026.csv.gz",
+             loaded_at: "2027-01-05 06:00:00"}
+          - {station_id: USW00094728, obs_date: "20260105", element: WT01, value: "1",
+             source_file: "by_year/ingest_date=2027-01-05/2026.csv.gz",
+             loaded_at: "2027-01-05 06:00:00"}
+      - input: ref('dim_element')
+        rows:
+          - {element: TMAX}
+          - {element: PRCP}
+    expect:
+      rows:
+        - {station_id: USW00094728, observation_date: "2026-01-05", element: TMAX,
+           value_raw: 31, ingest_date: "2027-01-05"}
