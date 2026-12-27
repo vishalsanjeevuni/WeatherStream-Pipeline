@@ -6,9 +6,9 @@ Status: draft, December 2026. Owner: Vishal Sanjeevuni. Built on the `v2-batch-w
 
 Turn WeatherStream from a small live feed into a batch warehouse that refills itself every night from public NOAA weather data, with working Snowflake, Airflow, dbt and Terraform on AWS. v1 (Kafka streaming) stays in the repo as it is.
 
-**In scope:** S3 raw zone, checks before each load, Snowflake loads that are safe to rerun, a dbt star schema with tests and a data contract, Airflow orchestration with failure alerts, Terraform for AWS and Snowflake, GitHub Actions CI, README, architecture diagram, cost notes and a 60-second demo.
+**In scope:** S3 raw zone, checks before each load, Snowflake loads that are safe to rerun, a dbt star schema with tests and a data contract, Airflow orchestration with failure alerts, Terraform for AWS and Snowflake, GitHub Actions CI, README, architecture diagram, cost notes, a one-page Streamlit app on the star schema and a 60-second demo.
 
-**Out of scope:** Spark and Databricks, changes to v1, dashboards.
+**Out of scope:** Spark and Databricks, changes to v1, any reporting beyond the one Streamlit page.
 
 ## Architecture
 
@@ -20,6 +20,7 @@ flowchart LR
     checks -- fail --> quarantine["S3 quarantine<br/>+ alert"]
     landing --> staging["Staging table<br/>MERGE on station, date, element"]
     staging --> dbt["dbt star schema<br/>tests + data contract"]
+    dbt --> app["Streamlit page<br/>in Snowflake"]
     airflow(["Airflow, local Docker"]) -. runs nightly .-> raw
     terraform(["Terraform"]) -. builds .-> raw
 ```
@@ -74,6 +75,15 @@ A file that fails moves to `quarantine/`, the run stops, and an alert goes out.
 
 **Data contract:** dbt model contracts are enforced on staging and the fact table (column names, types, not null). Tests cover the unique grain, accepted element codes, relationships to the dimensions, plausible value ranges and source freshness.
 
+## Streamlit page (planned)
+
+One page that shows the data being used, and gives the demo something to show. It runs as Streamlit in Snowflake and reads only the marts, with a read-only role.
+
+- Two or three charts: temperature by station over time, precipitation by month, and stations reporting per day.
+- The app code lives in the repo, so it is reviewed like everything else.
+- It uses the X-Small warehouse and only costs credits while someone has it open.
+- It stops working when the Snowflake trial ends, so a screenshot goes in the README.
+
 ## Orchestration (Airflow)
 
 Airflow runs locally with Docker Compose. One daily DAG:
@@ -105,15 +115,16 @@ Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `i
 |---|---|---|---|
 | Data | NOAA GHCN-Daily | OpenWeatherMap API | Large backfill plus daily changes test reruns |
 | Airflow | Local Docker | Amazon MWAA | MWAA bills every hour the environment exists |
+| Reporting | One Streamlit page in Snowflake | Snowsight dashboard, or Power BI | Snowflake retired Snowsight dashboards in 2026; Streamlit is code in this repo and needs no extra account |
 | Kafka v1 | Leave as is | Reroute into S3 | Not one of the gaps; stays as v1 |
 | Snowflake trial | Start on load week | Start in week 1 | 30-day window has to cover the demo week |
-| Spark | Leave out | Add to the project | Covered by DP-750 study |
+| Spark | Leave out | Add to the project | Covered by separate study |
 | Ingestion credentials | Its own IAM role, assumed from your profile | Your personal profile, or an IAM user with keys | Least privilege, and no long-lived keys |
 | Snowflake Terraform | Separate root (`infra/snowflake`) | Same root as AWS | Separate state and credentials; a Snowflake change never needs AWS access |
 
 ## Weekly plan
 
-Claude drafts one pull request per week. Vishal reviews it and runs the steps that need his accounts. His DP-750 exam is Sat Jan 30, so his WeatherStream time is about an hour a week until then.
+Claude drafts one pull request per week. Vishal reviews it and runs the steps that need his accounts. Each week's review and account steps should take him about an hour.
 
 | Week of | Claude drafts | Vishal runs |
 |---|---|---|
@@ -121,7 +132,7 @@ Claude drafts one pull request per week. Vishal reviews it and runs the steps th
 | Dec 28 | Ingestion script and file checks with unit tests; Terraform for Snowflake objects | Sat Jan 2: start the Snowflake trial; apply; back-fill one year |
 | Jan 4 | dbt project: staging, star schema, tests, data contract | `dbt build` against Snowflake |
 | Jan 11 | Airflow in Docker Compose, the daily DAG, safe reruns, failure alerts | Run the DAG; run the same day twice and confirm no duplicates |
-| Jan 18 | CI for Python, dbt and DAGs; README section; architecture diagram; cost notes | Review the README |
+| Jan 18 | CI for Python, dbt and DAGs; README section; architecture diagram; cost notes; the one-page Streamlit app and its read-only role | Review the README; deploy the Streamlit app and take a screenshot |
 | Jan 25 | Draft resume line, LinkedIn project text and site case study for review | Record the 60-second demo before the trial ends; rehearse the walk-through |
 
 ## Definition of done
@@ -132,6 +143,7 @@ Claude drafts one pull request per week. Vishal reviews it and runs the steps th
 - `terraform apply` builds everything from scratch and `terraform destroy` removes it.
 - CI passes on the branch.
 - The README, architecture diagram and cost notes describe only what was built and run.
+- The Streamlit page reads the marts and its charts load.
 - The 60-second demo is recorded.
 
 ## Open questions
