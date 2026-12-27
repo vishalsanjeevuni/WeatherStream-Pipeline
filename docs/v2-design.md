@@ -65,7 +65,7 @@ A file that fails moves to `quarantine/`, the run stops, and an alert goes out.
 
 - A storage integration and an external stage on the raw bucket, using the IAM role Terraform creates.
 - `COPY INTO` a landing table that also records the file name and load time. Every run's files have a new path, so a changed file is never skipped and the same file is never loaded twice. Week 3: `warehouse/load/`, plain SQL run as the loader role. Landing columns are all text; typing happens in staging.
-- `MERGE` from the newest landing load into the staging table on station, date and element: changed values are updated and new rows are inserted. Running the same day twice gives the same result. Week 3: this is the dbt incremental model `stg_ghcn__daily_observation`. It reads only rows loaded since its last run, keeps the newest copy of each year's file, and dbt writes the `MERGE` from its unique key. MERGE never deletes, so a row NOAA drops stays until `dbt build --full-refresh`, which rebuilds each year from its newest copy.
+- `MERGE` from the newest landing load into the staging table on station, date and element: changed values are updated and new rows are inserted. Running the same day twice gives the same result. Week 3: this is the dbt incremental model `stg_ghcn__daily_observation`. It reads the rows loaded since its last run (plus all rows of a newly added element), keeps the newest copy of each year's file, never goes back to an older copy, and dbt writes the `MERGE` from its unique key. MERGE never deletes, so a row NOAA drops stays until `dbt build --full-refresh`, which rebuilds each year from its newest copy.
 
 ## Data model (dbt)
 

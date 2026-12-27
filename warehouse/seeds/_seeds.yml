@@ -4,7 +4,7 @@ seeds:
       One row per element the warehouse keeps. A seed: a small reference table
       kept in git and loaded with dbt seed. It is the one place units live:
       staging keeps only these elements, and the fact table multiplies the raw
-      value by scale_factor. Raw units are from NOAA's GHCN-Daily readme. The
+      value by scale_factor. To add one, see "Adding an element" in the README. Raw units are from NOAA's GHCN-Daily readme. The
       plausible bounds sit just outside the world records for each element, so
       a value beyond them is a NOAA error or a unit bug.
     config:

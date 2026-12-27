@@ -2,8 +2,9 @@ models:
   - name: stg_ghcn__daily_observation
     description: >
       One row per station, date and element, for the elements in dim_element.
-      Incremental: each run merges only the newly loaded rows on station, date
-      and element, so a rerun gives the same table. Raw units, NOAA flags kept.
+      Incremental: each run merges the newly loaded rows on station, date and
+      element, so a rerun gives the same table. An older copy of a file never
+      replaces a newer one. Raw units, NOAA flags kept.
     config:
       # The data contract: dbt checks these column names and types before it
       # builds, and Snowflake enforces the not_null constraints on every write.
@@ -90,7 +91,7 @@ unit_tests:
       copy (NOAA dropped it) is gone. Elements not in dim_element are dropped.
     model: stg_ghcn__daily_observation
     # Test the full-refresh path: every landing row is read, so the two
-    # QUALIFY steps decide. The incremental filter is a plain WHERE on top.
+    # QUALIFY steps decide.
     overrides:
       macros:
         is_incremental: false
@@ -117,3 +118,81 @@ unit_tests:
       rows:
         - {station_id: USW00094728, observation_date: "2026-01-05", element: TMAX,
            value_raw: 31, ingest_date: "2027-01-05"}
+
+  # The next two test the incremental path. "this" is what staging already
+  # holds, and "expect" is the rows dbt would MERGE into it. "this" is written as
+  # SQL because dbt can only read YAML rows for a table that already exists, and
+  # on the very first dbt build staging does not. It lists only the columns that
+  # the model reads from {{ this }}.
+  - name: stg_daily_observation_never_goes_back_to_an_older_copy
+    description: >
+      Staging was built from the Jan 5 copy of 2026. The Jan 4 copy was loaded
+      one second later, so it is past the loaded_at watermark, but it must not
+      overwrite the newer value. The 2025 file has not been built yet, so its
+      row is merged even though it has the same older ingest date.
+    model: stg_ghcn__daily_observation
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: source('ghcn', 'daily_raw')
+        rows:
+          - {station_id: USW00094728, obs_date: "20260105", element: TMAX, value: "31",
+             source_file: "by_year/ingest_date=2027-01-05/2026.csv.gz",
+             loaded_at: "2027-01-05 06:00:00"}
+          - {station_id: USW00094728, obs_date: "20260105", element: TMAX, value: "25",
+             source_file: "by_year/ingest_date=2027-01-04/2026.csv.gz",
+             loaded_at: "2027-01-05 06:00:01"}
+          - {station_id: USW00094728, obs_date: "20250105", element: TMAX, value: "12",
+             source_file: "by_year/ingest_date=2027-01-04/2025.csv.gz",
+             loaded_at: "2027-01-05 06:00:01"}
+      - input: ref('dim_element')
+        rows:
+          - {element: TMAX}
+      - input: this
+        format: sql
+        rows: |
+          select
+              'TMAX' as element,
+              '2026-01-05'::date as observation_date,
+              '2027-01-05'::date as ingest_date,
+              '2027-01-05 06:00:00'::timestamp_ltz as loaded_at
+    expect:
+      rows:
+        - {station_id: USW00094728, observation_date: "2025-01-05", element: TMAX,
+           value_raw: 12, ingest_date: "2027-01-04"}
+
+  - name: stg_daily_observation_back_fills_a_new_element
+    description: >
+      TAVG was just added to dim_element. Its rows were loaded with the TMAX rows
+      that staging already holds, so they are not past the watermark, but they
+      are merged because staging has no TAVG yet. TMAX is not read again.
+    model: stg_ghcn__daily_observation
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: source('ghcn', 'daily_raw')
+        rows:
+          - {station_id: USW00094728, obs_date: "20250105", element: TMAX, value: "12",
+             source_file: "by_year/ingest_date=2027-01-04/2025.csv.gz",
+             loaded_at: "2027-01-04 06:00:00"}
+          - {station_id: USW00094728, obs_date: "20250105", element: TAVG, value: "7",
+             source_file: "by_year/ingest_date=2027-01-04/2025.csv.gz",
+             loaded_at: "2027-01-04 06:00:00"}
+      - input: ref('dim_element')
+        rows:
+          - {element: TMAX}
+          - {element: TAVG}
+      - input: this
+        format: sql
+        rows: |
+          select
+              'TMAX' as element,
+              '2025-01-05'::date as observation_date,
+              '2027-01-04'::date as ingest_date,
+              '2027-01-04 06:00:00'::timestamp_ltz as loaded_at
+    expect:
+      rows:
+        - {station_id: USW00094728, observation_date: "2025-01-05", element: TAVG,
+           value_raw: 7, ingest_date: "2027-01-04"}

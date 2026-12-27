@@ -76,7 +76,7 @@ models:
         description: Elevation in metres. Null when NOAA does not know it.
 
   - name: dim_date
-    description: One row per calendar day, from var('dim_date_start') to the end of the current year.
+    description: One row per calendar day, from var('dim_date_start') to the end of the current year (UTC).
     columns:
       - name: date_day
         data_tests:
