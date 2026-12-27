@@ -1,5 +1,6 @@
-# S3 raw zone: copies of NOAA GHCN-Daily files, one prefix per run, plus a
-# quarantine prefix for files that fail the checks before load.
+# S3 raw zone: copies of NOAA GHCN-Daily files, one prefix per run, plus an
+# incoming prefix for files that are still being checked and a quarantine prefix
+# for files that fail. Snowflake can read only ghcn/.
 
 locals {
   # The account ID keeps the bucket name globally unique without hard-coding it.
@@ -68,6 +69,29 @@ resource "aws_s3_bucket_lifecycle_configuration" "raw" {
 
     noncurrent_version_expiration {
       noncurrent_days = 7
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+
+  # Files leave incoming/ as soon as they are checked. This removes what an
+  # interrupted run left behind and nobody reran.
+  rule {
+    id     = "expire-incoming"
+    status = "Enabled"
+
+    filter {
+      prefix = "incoming/"
+    }
+
+    expiration {
+      days = 7
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
     }
 
     abort_incomplete_multipart_upload {

@@ -27,14 +27,38 @@ def test_good_file_without_header_passes():
     assert report.element_counts == {"TMAX": 1, "TMIN": 1, "PRCP": 1, "SNOW": 1, "SNWD": 1}
 
 
-def test_good_file_with_header_passes_and_header_is_not_counted():
-    header = "ID,DATE,ELEMENT,DATA_VALUE,M_FLAG,Q_FLAG,S_FLAG,OBS_TIME\n"
+HEADER = "ID,DATE,ELEMENT,DATA_VALUE,M_FLAG,Q_FLAG,S_FLAG,OBS_TIME\n"
 
-    report = check([header, *GOOD_ROWS])
+
+def test_expected_header_passes_and_is_not_counted():
+    report = check([HEADER, *GOOD_ROWS], expect_header=True)
 
     assert report.passed, report.errors
     assert report.has_header is True
     assert report.rows == 6
+
+
+def test_unexpected_header_fails():
+    report = check([HEADER, *GOOD_ROWS])
+
+    assert len(report.errors) == 1
+    assert "has a header row" in report.errors[0]
+
+
+def test_missing_header_fails_when_one_is_expected():
+    report = check(GOOD_ROWS, expect_header=True)
+
+    assert len(report.errors) == 1
+    assert "no header row" in report.errors[0]
+
+
+def test_quoted_fields_fail():
+    # Snowflake's file format would load the quotes as part of each value.
+    rows = [*GOOD_ROWS, '"USW00094728","20250102","TMAX","72","","","W","2400"\n']
+
+    report = check(rows)
+
+    assert "1 rows with a malformed station ID (first at line 7)" in report.errors
 
 
 def test_wrong_column_count_fails_with_line_number():

@@ -6,6 +6,8 @@ feed them a few hand-written rows and the same code checks a full year.
 """
 
 import csv
+import gzip
+import zlib
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
@@ -29,6 +31,11 @@ KEPT_ELEMENTS = ("TMAX", "TMIN", "PRCP", "SNOW", "SNWD")
 # A file with fewer rows than this share of the previous copy of the same year
 # fails. NOAA revises old data, but a big drop usually means a truncated file.
 DEFAULT_MIN_ROW_RATIO = 0.9
+
+# What Python raises part way through a file that is itself damaged: cut short,
+# not gzip, corrupt, or not UTF-8. A lost connection raises other errors, which
+# are not caught here: the file may be fine, so the run stops and can be rerun.
+DAMAGED_FILE_ERRORS = (EOFError, gzip.BadGzipFile, zlib.error, UnicodeDecodeError, csv.Error)
 
 
 @dataclass
@@ -79,6 +86,18 @@ def _days_in_year(year: int) -> set[str]:
     return days
 
 
+def _until_damaged(rows, report: CheckReport):
+    """Yield rows until the end of the file. If the file turns out to be damaged,
+    add that to the report and stop, so the file is quarantined like any other
+    bad file instead of crashing the run."""
+    try:
+        yield from rows
+    except DAMAGED_FILE_ERRORS as error:
+        report.errors.append(
+            f"the file is damaged, not readable to the end ({type(error).__name__}: {error})"
+        )
+
+
 def _looks_like_header(row: list[str]) -> bool:
     """A data row starts with an 11-character station ID and a numeric date.
     A header row has neither. A data row with only one of the two broken is
@@ -97,23 +116,29 @@ def check_year_file(
     file: str,
     previous_rows: int | None = None,
     min_row_ratio: float = DEFAULT_MIN_ROW_RATIO,
+    expect_header: bool = False,
 ) -> CheckReport:
     """Check one yearly GHCN-Daily file, such as 2025.csv.gz after unzipping.
 
     lines: any iterable of text lines (an open file, or a list in the tests).
     previous_rows: row count of the last good copy of the same year, if any.
+    expect_header: must match ghcn_csv_skip_header in infra/snowflake. Snowflake
+        skips a fixed number of lines, so a header that appears or disappears
+        would load as data or cost the first real row.
     """
     report = CheckReport(file=file, previous_rows=previous_rows)
     valid_days = _days_in_year(year)
     problems = _Problems()
     elements: Counter[str] = Counter()
-    reader = csv.reader(lines)
+    # QUOTE_NONE reads quotes as plain characters, the way Snowflake's file format
+    # (GHCN_CSV) does, so a file with quoted fields fails instead of loading badly.
+    reader = csv.reader(lines, quoting=csv.QUOTE_NONE)
 
-    for row in reader:
+    for row in _until_damaged(reader, report):
         line = reader.line_num
 
-        # NOAA's readme does not say whether the file has a header row, so the
-        # check accepts one on the first line and records that it saw it.
+        # Record a header on the first line. Whether it should be there is
+        # checked after the loop.
         if line == 1 and _looks_like_header(row):
             report.has_header = True
             if len(row) != len(YEAR_FILE_COLUMNS):
@@ -140,6 +165,17 @@ def check_year_file(
     report.element_counts = {element: elements[element] for element in KEPT_ELEMENTS}
     report.errors.extend(problems.messages())
 
+    if report.has_header and not expect_header:
+        report.errors.append(
+            "the file has a header row, but none is expected. If NOAA now adds one, set "
+            "ghcn_csv_skip_header = 1 in infra/snowflake and run with --expect-header"
+        )
+    if expect_header and report.rows and not report.has_header:
+        report.errors.append(
+            "the file has no header row, but one is expected. If NOAA dropped it, set "
+            "ghcn_csv_skip_header = 0 in infra/snowflake and run without --expect-header"
+        )
+
     if report.rows == 0:
         report.errors.append("the file has no data rows")
     elif previous_rows and report.rows < previous_rows * min_row_ratio:
@@ -164,7 +200,7 @@ def check_stations_file(lines, *, file: str) -> CheckReport:
     report = CheckReport(file=file)
     problems = _Problems()
 
-    for line_number, line in enumerate(lines, start=1):
+    for line_number, line in enumerate(_until_damaged(lines, report), start=1):
         if not line.strip():
             continue
         report.rows += 1

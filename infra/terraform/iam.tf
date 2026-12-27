@@ -91,7 +91,11 @@ data "aws_iam_policy_document" "ingest_write" {
     sid       = "WriteRawAndQuarantine"
     effect    = "Allow"
     actions   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.raw.arn}/ghcn/*", "${aws_s3_bucket.raw.arn}/quarantine/*"]
+    resources = [
+      "${aws_s3_bucket.raw.arn}/incoming/*",
+      "${aws_s3_bucket.raw.arn}/ghcn/*",
+      "${aws_s3_bucket.raw.arn}/quarantine/*",
+    ]
   }
 
   statement {
