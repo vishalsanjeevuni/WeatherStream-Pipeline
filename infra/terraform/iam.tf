@@ -88,9 +88,9 @@ resource "aws_iam_role_policy_attachment" "snowflake_read" {
 # role instead of your personal profile, so it can only touch what it needs.
 data "aws_iam_policy_document" "ingest_write" {
   statement {
-    sid       = "WriteRawAndQuarantine"
-    effect    = "Allow"
-    actions   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
+    sid     = "WriteRawAndQuarantine"
+    effect  = "Allow"
+    actions = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
     resources = [
       "${aws_s3_bucket.raw.arn}/incoming/*",
       "${aws_s3_bucket.raw.arn}/ghcn/*",
