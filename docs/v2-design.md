@@ -32,12 +32,13 @@ flowchart LR
 - **Files used:** `csv.gz/by_year/YYYY.csv.gz`, one file per year with one row per station, day and element, and `ghcnd-stations.txt`, the fixed-width station list.
 - **Elements kept:** TMAX and TMIN (tenths of °C), PRCP (tenths of mm), SNOW and SNWD (mm). Units are from NOAA's GHCN-Daily readme; confirm them against a real file in week 1.
 - **Why it fits:** years of history for a real backfill, and the current year's file is rewritten every day, so each load has to handle changed rows and be safe to rerun.
-- **To confirm in week 1:** the exact column list and whether the yearly file has a header row. Expected columns: station ID, date, element, value, measurement flag, quality flag, source flag, observation time.
+- **Confirmed against the 2025 file (Dec 27, 2026):** the path is `csv.gz/by_year/YYYY.csv.gz`, with no header row and no quoted fields. Eight columns: station ID, date, element, value, measurement flag, quality flag, source flag, observation time. If NOAA adds a header later, the checks fail the file until `--expect-header` and `ghcn_csv_skip_header` in `infra/snowflake` are both changed.
 - **Backfill:** open question. Proposal: the last three full years plus the current year, widened once costs are known.
 
 ## Raw zone (S3)
 
 ```
+s3://<raw-bucket>/incoming/...                (not checked yet, Snowflake cannot read it)
 s3://<raw-bucket>/ghcn/by_year/ingest_date=YYYY-MM-DD/YYYY.csv.gz
 s3://<raw-bucket>/ghcn/stations/ingest_date=YYYY-MM-DD/ghcnd-stations.txt
 s3://<raw-bucket>/quarantine/ingest_date=YYYY-MM-DD/...
@@ -49,8 +50,10 @@ s3://<raw-bucket>/quarantine/ingest_date=YYYY-MM-DD/...
 
 ## Checks before each load
 
-Python checks each file before Snowflake sees it:
+Python checks each file in `incoming/`, before Snowflake can see it. A file that passes moves to `ghcn/`. The checks:
 
+- the file is complete and readable: it unzips to the end and is valid UTF-8
+- a header row is there only if one is expected
 - the columns match the data contract
 - the file has rows, and not far fewer than the previous copy of the same year (a shrinking file is a warning sign)
 - every date falls inside the file's year
@@ -95,12 +98,12 @@ Tasks retry with backoff. A failure sends an alert (email or Slack webhook, deci
 ## Infrastructure (Terraform)
 
 - **Week 1 (`infra/terraform`):** S3 raw bucket (private, encrypted, versioned, HTTPS only, lifecycle rules), the IAM role and policy that let Snowflake read the bucket, a policy for the ingestion job to write to it, and a monthly AWS budget alert.
-- **Week 2:** the Snowflake provider: database, schemas, X-Small warehouse with 60-second auto-suspend, resource monitor, roles, storage integration and stage.
+- **Week 2 (`infra/snowflake`, a separate root with its own state):** the Snowflake provider: database, schemas, X-Small warehouse with 60-second auto-suspend, resource monitor, roles, storage integration, file format and stage. In `infra/terraform`, a `weatherstream-ingest` role for the ingestion job.
 - State is local for now (gitignored).
 
 ## CI (GitHub Actions)
 
-Week 1: `terraform fmt -check` and `terraform validate`. Later weeks add Python lint and unit tests, `dbt parse` and an Airflow DAG import test.
+Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `infra/snowflake`, plus ruff and pytest for `ingestion/`. Later weeks add `dbt parse` and an Airflow DAG import test.
 
 ## Cost guardrails
 
@@ -119,6 +122,8 @@ Week 1: `terraform fmt -check` and `terraform validate`. Later weeks add Python 
 | Kafka v1 | Leave as is | Reroute into S3 | Not one of the gaps; stays as v1 |
 | Snowflake trial | Start on load week | Start in week 1 | 30-day window has to cover the demo week |
 | Spark | Leave out | Add to the project | Covered by separate study |
+| Ingestion credentials | Its own IAM role, assumed from your profile | Your personal profile, or an IAM user with keys | Least privilege, and no long-lived keys |
+| Snowflake Terraform | Separate root (`infra/snowflake`) | Same root as AWS | Separate state and credentials; a Snowflake change never needs AWS access |
 
 ## Weekly plan
 
