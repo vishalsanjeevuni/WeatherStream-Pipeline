@@ -31,7 +31,7 @@ variable "monthly_credit_quota" {
 }
 
 variable "ghcn_csv_skip_header" {
-  description = "Header rows to skip in NOAA's yearly CSV files: 0 or 1. Set it from the check report's has_header field."
+  description = "Header rows to skip in NOAA's yearly CSV files: 0 or 1. With 1, run the ingestion with --expect-header, so a file that does not match fails its checks."
   type        = number
   default     = 0
 

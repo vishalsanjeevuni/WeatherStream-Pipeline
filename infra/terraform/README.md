@@ -6,8 +6,8 @@ Status: written, not yet applied.
 
 | File | Resources |
 |---|---|
-| `s3.tf` | Raw zone bucket: private, owner-enforced, encrypted (SSE-S3), versioned, HTTPS only. Lifecycle rules delete `ghcn/` copies after `raw_retention_days` (default 90), `quarantine/` files after 30 days, old versions after 7 days and unfinished uploads after 1 day. |
-| `iam.tf` | Role and read-only policy for the Snowflake storage integration (`ghcn/` prefix only). Role `weatherstream-ingest` for the ingestion job: read NOAA's bucket, write `ghcn/` and `quarantine/`. |
+| `s3.tf` | Raw zone bucket: private, owner-enforced, encrypted (SSE-S3), versioned, HTTPS only. Lifecycle rules delete `ghcn/` copies after `raw_retention_days` (default 90), `quarantine/` files after 30 days, `incoming/` files after 7 days, old versions after 7 days and unfinished uploads after 1 day. |
+| `iam.tf` | Role and read-only policy for the Snowflake storage integration (`ghcn/` prefix only). Role `weatherstream-ingest` for the ingestion job: read NOAA's bucket, write `incoming/`, `ghcn/` and `quarantine/`. |
 | `budget.tf` | Monthly AWS cost budget with email alerts at 80% of actual spend and 100% of forecast spend. |
 | `outputs.tf` | Bucket name and stage URL, the role ARN for Snowflake, and the ingestion role and policy ARNs. |
 

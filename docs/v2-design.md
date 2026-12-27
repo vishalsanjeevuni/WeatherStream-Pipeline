@@ -32,12 +32,13 @@ flowchart LR
 - **Files used:** `csv.gz/by_year/YYYY.csv.gz`, one file per year with one row per station, day and element, and `ghcnd-stations.txt`, the fixed-width station list.
 - **Elements kept:** TMAX and TMIN (tenths of °C), PRCP (tenths of mm), SNOW and SNWD (mm). Units are from NOAA's GHCN-Daily readme; confirm them against a real file in week 1.
 - **Why it fits:** years of history for a real backfill, and the current year's file is rewritten every day, so each load has to handle changed rows and be safe to rerun.
-- **To confirm in week 1:** the exact column list and whether the yearly file has a header row. Expected columns: station ID, date, element, value, measurement flag, quality flag, source flag, observation time. Also confirm the path: NOAA's AWS readme shows `csv.gz/YYYY.csv.gz`, without `by_year/`. The ingestion script takes either (`--noaa-prefix`), and its checks accept a file with or without a header and record which.
+- **Confirmed against the 2025 file (Dec 27, 2026):** the path is `csv.gz/by_year/YYYY.csv.gz`, with no header row and no quoted fields. Eight columns: station ID, date, element, value, measurement flag, quality flag, source flag, observation time. If NOAA adds a header later, the checks fail the file until `--expect-header` and `ghcn_csv_skip_header` in `infra/snowflake` are both changed.
 - **Backfill:** open question. Proposal: the last three full years plus the current year, widened once costs are known.
 
 ## Raw zone (S3)
 
 ```
+s3://<raw-bucket>/incoming/...                (not checked yet, Snowflake cannot read it)
 s3://<raw-bucket>/ghcn/by_year/ingest_date=YYYY-MM-DD/YYYY.csv.gz
 s3://<raw-bucket>/ghcn/stations/ingest_date=YYYY-MM-DD/ghcnd-stations.txt
 s3://<raw-bucket>/quarantine/ingest_date=YYYY-MM-DD/...
@@ -49,8 +50,10 @@ s3://<raw-bucket>/quarantine/ingest_date=YYYY-MM-DD/...
 
 ## Checks before each load
 
-Python checks each file before Snowflake sees it:
+Python checks each file in `incoming/`, before Snowflake can see it. A file that passes moves to `ghcn/`. The checks:
 
+- the file is complete and readable: it unzips to the end and is valid UTF-8
+- a header row is there only if one is expected
 - the columns match the data contract
 - the file has rows, and not far fewer than the previous copy of the same year (a shrinking file is a warning sign)
 - every date falls inside the file's year
