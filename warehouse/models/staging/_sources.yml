@@ -1,0 +1,22 @@
+sources:
+  - name: ghcn
+    description: >
+      Landing tables filled by warehouse/load/02_copy_into_landing.sql, run as
+      WEATHERSTREAM_LOADER. Each holds every load, one copy of each raw file per
+      ingest date.
+    database: WEATHERSTREAM
+    schema: LANDING
+    config:
+      # dbt source freshness: the nightly load should never be more than a day
+      # and a half old. Three days means the pipeline is broken.
+      loaded_at_field: loaded_at
+      freshness:
+        warn_after: {count: 36, period: hour}
+        error_after: {count: 72, period: hour}
+    tables:
+      - name: daily_raw
+        identifier: GHCN_DAILY_RAW
+        description: Yearly GHCN-Daily files, one row per line, every column as text.
+      - name: stations_raw
+        identifier: GHCN_STATIONS_RAW
+        description: ghcnd-stations.txt, one fixed-width line per row.

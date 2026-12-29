@@ -5,6 +5,7 @@ on:
     paths:
       - "infra/**"
       - "ingestion/**"
+      - "warehouse/**"
       - ".github/workflows/v2-ci.yml"
   push:
     branches:
@@ -12,6 +13,7 @@ on:
     paths:
       - "infra/**"
       - "ingestion/**"
+      - "warehouse/**"
       - ".github/workflows/v2-ci.yml"
 
 permissions:
@@ -69,3 +71,37 @@ jobs:
       # moto fakes S3 inside the test process, so no AWS account is used.
       - name: Unit tests
         run: pytest ingestion/tests
+
+  dbt:
+    name: dbt parse (warehouse)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: warehouse
+    # dbt parse reads profiles.yml but never connects, so these stand-in values
+    # are enough. There is no Snowflake account or key in CI.
+    env:
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+      SNOWFLAKE_ORGANIZATION_NAME: ci
+      SNOWFLAKE_ACCOUNT_NAME: ci
+      SNOWFLAKE_USER: ci
+      SNOWFLAKE_PRIVATE_KEY: ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: warehouse/requirements.txt
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      # Parses every model, test, seed, source and unit test, and fails on any
+      # warning, such as a deprecated config or a test on a missing column.
+      - name: Parse
+        run: dbt --warn-error parse --no-partial-parse
+
+      - name: List what was parsed
+        run: dbt ls --resource-type all --output name
