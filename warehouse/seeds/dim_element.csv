@@ -1,0 +1,6 @@
+element,element_name,raw_unit,scale_factor,unit,plausible_min,plausible_max
+PRCP,Precipitation,tenths of mm,0.1,mm,0,2000
+SNOW,Snowfall,mm,1,mm,0,2000
+SNWD,Snow depth,mm,1,mm,0,12000
+TMAX,Maximum temperature,tenths of degrees C,0.1,degrees C,-90,60
+TMIN,Minimum temperature,tenths of degrees C,0.1,degrees C,-90,60

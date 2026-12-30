@@ -53,3 +53,11 @@ weather_transforms/.user.yml
 .Trashes
 ehthumbs.db
 Thumbs.db 
+# Terraform (v2)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+crash.*.log
+.terraform.tfstate.lock.info
