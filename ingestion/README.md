@@ -26,7 +26,7 @@ Status: first run against AWS on Dec 30, 2026, with the station list (133,041 ro
 ## Run the tests (no AWS needed)
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv venv && source venv/bin/activate
 pip install -r ingestion/requirements-dev.txt
 ruff check ingestion
 pytest ingestion/tests

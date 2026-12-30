@@ -1,6 +1,6 @@
 # Terraform: AWS for WeatherStream v2
 
-Status: applied on Dec 30, 2026 (14 resources). Connecting Snowflake, below, is still planned.
+Status: applied on Dec 30, 2026 (14 resources), and connected to Snowflake the same day (`snowflake_trust_ready = true`).
 
 ## What it creates
 

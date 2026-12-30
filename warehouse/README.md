@@ -1,6 +1,6 @@
 # Warehouse: landing tables and the dbt star schema
 
-Status: written and checked offline (`dbt parse` in CI). Not yet run against Snowflake.
+Status: first run against Snowflake on Dec 30, 2026, with the station list (133,041 rows) and 2025 (36,431,093 rows). All 29 dbt steps passed, and the fact table has 28,617,708 rows. A second load and build left every count the same. CI runs `dbt parse`.
 
 ## How data moves
 
@@ -49,7 +49,7 @@ ORDER BY loaded_at;
 **2. dbt, from the `warehouse/` folder:**
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python3.12 -m venv venv && source venv/bin/activate   # venv/ is gitignored, .venv/ is not
 pip install -r requirements.txt
 dbt debug                # Success: "All checks passed!"
 dbt build                # seeds, models, unit tests and data tests, in order
@@ -81,4 +81,4 @@ If you remove an element and add it back later, run `dbt build --full-refresh` i
 
 ## Cost
 
-Everything runs on the X-Small warehouse, which suspends 60 seconds after the last query. Not yet measured: the first loads and builds in the week of Jan 4 give the real numbers for the cost notes.
+Everything runs on the X-Small warehouse, which suspends 60 seconds after the last query. On Dec 30, 2026, the first load of 2025 took about a minute, the first `dbt build` 37 seconds and the second 24 seconds. Credits used are not measured yet.

@@ -8,7 +8,7 @@
 -- current year is a new file and loads, and last night's copy is skipped. A
 -- second run right after a good one loads 0 files.
 --
--- Not yet run against Snowflake.
+-- First run against Snowflake on Dec 30, 2026.
 
 USE ROLE WEATHERSTREAM_LOADER;
 USE WAREHOUSE WEATHERSTREAM_WH;
