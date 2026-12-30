@@ -5,7 +5,7 @@ variable "project_name" {
 }
 
 variable "aws_region" {
-  description = "AWS region. Keep us-east-1, where the NOAA bucket lives, so loads never cross regions."
+  description = "AWS region. Keep us-east-1, where the NOAA bucket lives, so the copy from NOAA stays in one region. The Snowflake account can be in another region."
   type        = string
   default     = "us-east-1"
 }

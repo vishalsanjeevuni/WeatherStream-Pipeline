@@ -6,7 +6,7 @@
 -- where the row came from and when it was loaded. Nothing is cleaned or typed
 -- here. dbt does that in STAGING, where the data contract is enforced.
 --
--- Not yet run against Snowflake.
+-- First run against Snowflake on Dec 30, 2026.
 
 USE ROLE WEATHERSTREAM_LOADER;
 USE WAREHOUSE WEATHERSTREAM_WH;

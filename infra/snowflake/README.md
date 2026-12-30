@@ -1,6 +1,6 @@
 # Terraform: Snowflake for WeatherStream v2
 
-Status: written, not yet applied. CI checks formatting and `terraform validate`.
+Status: applied on Dec 30, 2026 (26 objects). CI checks formatting and `terraform validate`.
 
 This is a separate Terraform root from `infra/terraform` (AWS), with its own state and its own credentials. A change to one never needs the other's credentials.
 
@@ -38,10 +38,12 @@ Then in each terminal where you run Terraform (organization and account names ar
 ```bash
 export SNOWFLAKE_ORGANIZATION_NAME=<org>
 export SNOWFLAKE_ACCOUNT_NAME=<account>
-export SNOWFLAKE_USER=<your_user>
+export SNOWFLAKE_USER='<your_login_name>'
 export SNOWFLAKE_AUTHENTICATOR=SNOWFLAKE_JWT
 export SNOWFLAKE_PRIVATE_KEY="$(cat ~/.snowflake/terraform_key.p8)"
 ```
+
+`SNOWFLAKE_USER` is the login name, the one you type to sign in to Snowsight. It is often your email, and can differ from your user name. With the wrong one, sign-in fails with `JWT token is invalid`.
 
 ## Run it
 

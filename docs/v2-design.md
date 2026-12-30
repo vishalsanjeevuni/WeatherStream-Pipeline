@@ -69,7 +69,7 @@ A file that fails moves to `quarantine/`, the run stops, and an alert goes out.
 
 ## Data model (dbt)
 
-Week 3 builds this in `warehouse/` (not yet run against Snowflake).
+Week 3 builds this in `warehouse/`. First run against Snowflake on Dec 30, 2026, with the station list and 2025.
 
 | Model | Grain | Notes |
 |---|---|---|
@@ -111,9 +111,9 @@ Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `i
 
 ## Cost guardrails
 
-- Snowflake trial: 30 days or $400 of credit, whichever runs out first. Start it on load week (planned for Sat Jan 2) so the trial covers the demo week.
+- Snowflake trial: 30 days or $400 of credit, whichever runs out first. The account in use was already open: on Dec 30, 2026 it showed 18 days left, so it ends around Jan 17, before the demo week.
 - X-Small warehouse, 60-second auto-suspend, resource monitor.
-- AWS budget alert. All AWS resources in `us-east-1`, the NOAA bucket's region, so loads never cross regions.
+- AWS budget alert. All AWS resources in `us-east-1`, the NOAA bucket's region, so the copy from NOAA stays in one region. The Snowflake account is in `us-east-2`, so `COPY INTO` does cross regions. That works, and AWS charges a small per-GB transfer fee for it.
 - No always-on compute: no MWAA, NAT gateways or load balancers.
 
 ## Decisions
