@@ -7,6 +7,7 @@ feed them a few hand-written rows and the same code checks a full year.
 
 import csv
 import gzip
+import re
 import zlib
 from collections import Counter
 from dataclasses import asdict, dataclass, field
@@ -27,6 +28,11 @@ YEAR_FILE_COLUMNS = (
 
 # The elements the warehouse keeps. Every yearly file must contain all of them.
 KEPT_ELEMENTS = ("TMAX", "TMIN", "PRCP", "SNOW", "SNWD")
+
+# A station ID is exactly 11 letters, digits, hyphens or underscores. Most have only
+# letters and digits, but NOAA's real files also hold IDs like BR00A6-0010 (Brazil)
+# and US10box_001 (US). Seen in the first real run, Dec 30, 2026.
+STATION_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 # A file with fewer rows than this share of the previous copy of the same year
 # fails. NOAA revises old data, but a big drop usually means a truncated file.
@@ -104,7 +110,7 @@ def _looks_like_header(row: list[str]) -> bool:
     still treated as data, so the row checks report it."""
     if len(row) < 2:
         return False
-    looks_like_station = len(row[0]) == 11 and row[0].isalnum()
+    looks_like_station = STATION_ID.fullmatch(row[0]) is not None
     looks_like_date = row[1].isdigit()
     return not looks_like_station and not looks_like_date
 
@@ -151,7 +157,7 @@ def check_year_file(
             continue  # the other checks need the columns in the right place
 
         station_id, day, element, value = row[0], row[1], row[2], row[3]
-        if not (len(station_id) == 11 and station_id.isalnum()):
+        if not STATION_ID.fullmatch(station_id):
             problems.add("a malformed station ID", line)
         if day not in valid_days:
             problems.add(f"a date that is not a day in {year}", line)
@@ -206,7 +212,7 @@ def check_stations_file(lines, *, file: str) -> CheckReport:
         report.rows += 1
 
         station_id = line[0:11]
-        if not (len(station_id) == 11 and station_id.isalnum()):
+        if not STATION_ID.fullmatch(station_id):
             problems.add("a malformed station ID", line_number)
 
         try:

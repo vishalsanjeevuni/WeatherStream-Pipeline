@@ -1,6 +1,6 @@
 # Ingestion: NOAA GHCN-Daily into the S3 raw zone
 
-Status: written and unit tested against a fake S3 (moto). Not yet run against AWS.
+Status: first run against AWS on Dec 30, 2026, with the station list (133,041 rows) and 2025 (36,431,093 rows). Unit tested against a fake S3 (moto).
 
 ## What it does
 
@@ -10,7 +10,7 @@ Status: written and unit tested against a fake S3 (moto). Not yet run against AW
 2. Streams each copy back, unzips it on the fly and runs the checks in `checks.py`:
    - the file is complete: it unzips to the end and is valid UTF-8
    - the first line is a header only if `--expect-header` is set
-   - every row has the 8 contract columns, without quotes, a well-formed station ID and element code, and a whole-number value
+   - every row has the 8 contract columns, without quotes, a well-formed station ID (11 letters, digits, hyphens or underscores) and element code, and a whole-number value
    - every date is a real day inside the file's year
    - the file has rows, and at least 90% as many as the last good copy of the same year
    - all five kept elements (TMAX, TMIN, PRCP, SNOW, SNWD) are present
