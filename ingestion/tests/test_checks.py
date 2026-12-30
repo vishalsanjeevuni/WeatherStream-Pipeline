@@ -61,6 +61,35 @@ def test_quoted_fields_fail():
     assert "1 rows with a malformed station ID (first at line 7)" in report.errors
 
 
+def test_station_ids_with_a_hyphen_or_underscore_pass():
+    # Real NOAA ID shapes: some Brazilian stations use "-", some US ones use "_".
+    rows = [
+        "BR00E3-0520,20250101,TAVG,223,H,,S,\n",
+        *GOOD_ROWS,
+        "US10box_001,20250101,PRCP,0,,,N,\n",
+    ]
+
+    report = check(rows)
+
+    assert report.passed, report.errors
+    assert report.rows == 8
+
+
+def test_malformed_station_ids_fail():
+    # Too short, a space, and a character NOAA does not use.
+    for station_id in ("USW0009472", "USW 0094728", "USW0009472*"):
+        report = check([*GOOD_ROWS, f"{station_id},20250102,TMAX,72,,,W,\n"])
+
+        assert report.errors == ["1 rows with a malformed station ID (first at line 7)"]
+
+
+def test_first_row_with_a_hyphen_id_and_a_bad_date_is_not_a_header():
+    report = check(["BR00E3-0520,2025-01-01,TAVG,223,H,,S,\n", *GOOD_ROWS])
+
+    assert report.has_header is False
+    assert report.errors == ["1 rows with a date that is not a day in 2025 (first at line 1)"]
+
+
 def test_wrong_column_count_fails_with_line_number():
     rows = [*GOOD_ROWS, "USW00094728,20250102,TMAX,80\n"]
 
@@ -130,6 +159,18 @@ def test_good_stations_file_passes():
 
     assert report.passed, report.errors
     assert report.rows == 2
+
+
+def test_station_list_ids_with_a_hyphen_or_underscore_pass():
+    rows = [
+        "BR00A6-0010 -19.9500  -49.6700  400.0    RIOLANDIA\n",
+        "US10box_001  42.1911 -102.9518 1250.0 NE ALLIANCE 7.4 NW\n",
+    ]
+
+    report = check_stations_file([*STATIONS, *rows], file="stations.txt")
+
+    assert report.passed, report.errors
+    assert report.rows == 4
 
 
 def test_station_with_impossible_latitude_fails():
