@@ -1,0 +1,6 @@
+# The image is built with the repo root as its context, but only needs two
+# files from it. Sending nothing else keeps builds fast and keeps local files
+# such as terraform.tfvars and .env out of the build.
+*
+!orchestration/requirements.txt
+!warehouse/requirements.txt
