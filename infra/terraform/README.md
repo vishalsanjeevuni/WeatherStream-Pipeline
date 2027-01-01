@@ -9,7 +9,8 @@ Status: applied on Dec 30, 2026 (14 resources). Connecting Snowflake, below, is 
 | `s3.tf` | Raw zone bucket: private, owner-enforced, encrypted (SSE-S3), versioned, HTTPS only. Lifecycle rules delete `ghcn/` copies after `raw_retention_days` (default 90), `quarantine/` files after 30 days, `incoming/` files after 7 days, old versions after 7 days and unfinished uploads after 1 day. |
 | `iam.tf` | Role and read-only policy for the Snowflake storage integration (`ghcn/` prefix only). Role `weatherstream-ingest` for the ingestion job: read NOAA's bucket, write `incoming/`, `ghcn/` and `quarantine/`. |
 | `budget.tf` | Monthly AWS cost budget with email alerts at 80% of actual spend and 100% of forecast spend. |
-| `outputs.tf` | Bucket name and stage URL, the role ARN for Snowflake, and the ingestion role and policy ARNs. |
+| `alerts.tf` | SNS topic `weatherstream-alerts` with an email subscription to `budget_alert_email`, and permission for the ingestion role to publish to it. Airflow sends its failure alerts here (week 4, not yet applied). |
+| `outputs.tf` | Bucket name and stage URL, the role ARN for Snowflake, the ingestion role and policy ARNs, and the alert topic ARN. |
 
 ## Run it
 
@@ -38,6 +39,18 @@ Snowflake only shows its IAM user ARN and external ID after the storage integrat
 ## The ingestion role
 
 `python -m ingestion` runs as the `weatherstream-ingest` role, not as your personal profile. Point an AWS CLI profile at `ingest_role_arn` with `source_profile` set to your own profile (`ingestion/README.md`). The CLI and boto3 then use short-lived role credentials, and no access keys are created.
+
+## Failure alerts
+
+Added in week 4, not yet applied. The nightly Airflow run (`orchestration/`) publishes to the `weatherstream-alerts` topic when a task fails for good, and SNS emails the message to `budget_alert_email`.
+
+```bash
+terraform plan     # review: 4 to add (topic, subscription, policy, attachment), nothing to change or destroy
+terraform apply
+terraform output alert_topic_arn
+```
+
+AWS then emails a confirmation link to that address. Nothing is delivered until you click it. Put `alert_topic_arn` in `orchestration/.env`.
 
 ## Tear it down
 

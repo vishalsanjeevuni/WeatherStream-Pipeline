@@ -76,8 +76,8 @@ If you remove an element and add it back later, run `dbt build --full-refresh` i
 ## Known limits
 
 - **MERGE never deletes.** If NOAA drops a row from the current year's file, the incremental run leaves the old row in staging. `dbt build --full-refresh` fixes it, because it rebuilds each year from its newest copy only.
-- **An old replay after a newer load does nothing.** Staging skips a copy older than the one it was built from. To go back to an older copy on purpose, delete the newer rows from landing and run `dbt build --full-refresh`.
-- **Landing grows.** Each nightly load appends a full copy of the current year. Staging only ever needs the newest copy of each year, so week 4 can delete older copies after a good build (open question in `docs/v2-design.md`).
+- **An old replay after a newer load does nothing.** Staging skips a copy older than the one it was built from. To go back to an older copy on purpose, delete the newer rows from landing and run `dbt build --full-refresh`. Since week 4 the nightly prune removes older copies from landing, so that copy has to be loaded again from the raw zone first.
+- **Landing grows, until it is pruned.** Each nightly load appends a full copy of the newest years. Staging only ever needs the newest copy of each year, so after a good build the nightly Airflow run deletes the older copies with `load/03_prune_landing.sql` (week 4, not yet run). The station list is not pruned.
 
 ## Cost
 

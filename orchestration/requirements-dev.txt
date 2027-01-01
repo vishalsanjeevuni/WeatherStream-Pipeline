@@ -1,0 +1,8 @@
+# DAG import test, unit tests and lint for orchestration/. Install with the
+# same constraints file as the image:
+#   pip install -r orchestration/requirements-dev.txt \
+#     --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt
+-r requirements.txt
+apache-airflow==3.4.1
+pytest>=8,<10
+ruff==0.16.9

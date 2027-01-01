@@ -27,3 +27,8 @@ output "ingest_role_arn" {
   description = "Use as role_arn in the weatherstream-ingest AWS CLI profile (ingestion/README.md)."
   value       = aws_iam_role.ingest.arn
 }
+
+output "alert_topic_arn" {
+  description = "Set as ALERT_SNS_TOPIC_ARN in orchestration/.env. Airflow publishes failure alerts here."
+  value       = aws_sns_topic.alerts.arn
+}

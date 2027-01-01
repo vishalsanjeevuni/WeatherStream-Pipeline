@@ -31,7 +31,7 @@ flowchart LR
 - **Where:** `s3://noaa-ghcn-pds` in `us-east-1`. It can be read without an AWS account (`--no-sign-request`).
 - **Files used:** `csv.gz/by_year/YYYY.csv.gz`, one file per year with one row per station, day and element, and `ghcnd-stations.txt`, the fixed-width station list.
 - **Elements kept:** TMAX and TMIN (tenths of °C), PRCP (tenths of mm), SNOW and SNWD (mm). Units are from NOAA's GHCN-Daily readme; confirm them against a real file in week 1.
-- **Why it fits:** years of history for a real backfill, and the current year's file is rewritten every day, so each load has to handle changed rows and be safe to rerun.
+- **Why it fits:** years of history for a real backfill, and NOAA rewrites every yearly file each day (on Jan 1, 2027 the files for 2020 to 2026 all carried that day's timestamp), so each load has to handle changed rows and be safe to rerun.
 - **Confirmed against the 2025 file (Dec 27, 2026):** the path is `csv.gz/by_year/YYYY.csv.gz`, with no header row and no quoted fields. Eight columns: station ID, date, element, value, measurement flag, quality flag, source flag, observation time. If NOAA adds a header later, the checks fail the file until `--expect-header` and `ghcn_csv_skip_header` in `infra/snowflake` are both changed.
 - **Backfill:** open question. Proposal: the last three full years plus the current year, widened once costs are known.
 
@@ -45,7 +45,7 @@ s3://<raw-bucket>/quarantine/ingest_date=YYYY-MM-DD/...
 ```
 
 - Each run writes to a new `ingest_date=` prefix and never overwrites, so any run can be replayed from exactly the file it used.
-- Closed years are copied once during the backfill. After that, only the current year is copied each night.
+- Each night copies the newest two years: the year of yesterday's date and the one before it. Late reports keep arriving long after a year ends (on Jan 1, 2027 the 2026 file was 144 MB against 165 MB for 2025), so last year's file still changes. Older years are copied by a back-fill run and stay as loaded. Week 4 changed this from "only the current year".
 - NOAA's bucket is the system of record. The raw zone is a short replay buffer, so a lifecycle rule deletes copies after 90 days (`raw_retention_days`). A full rebuild copies again from NOAA.
 
 ## Checks before each load
@@ -93,21 +93,29 @@ One page that shows the data being used, and gives the demo something to show. I
 
 ## Orchestration (Airflow)
 
-Airflow runs locally with Docker Compose. One daily DAG:
+Week 4 builds this in `orchestration/` (checked offline, not yet run). Airflow 3.4 runs locally with Docker Compose: Postgres, the API server, the scheduler (LocalExecutor) and the DAG processor. One DAG, `weatherstream_daily`, runs every night at 23:00 UTC:
 
-`copy_to_raw` → `check_raw_files` → `copy_into_landing` → `dbt_build` → `notify`
+`copy_and_check_raw` → `copy_into_landing` → `dbt_build` → `prune_landing`
 
-The DAG is planned for week 4. Since week 3 the staging `MERGE` is a dbt model, so `dbt_build` runs it and there is no separate `merge_staging` task. Tasks retry with backoff. A failure sends an alert (email or Slack webhook, decided in week 4). The backfill runs the same DAG once per year.
+- `copy_and_check_raw` runs the week 2 ingestion for the newest two years. The copy and the checks are one command, so they are one task. A file that fails its checks stops the run at once, without retries.
+- `copy_into_landing` runs `warehouse/load/02_copy_into_landing.sql` as the loader role.
+- `dbt_build` runs `dbt build`, which includes the staging `MERGE` (week 3), so there is no `merge_staging` task.
+- `prune_landing` runs `warehouse/load/03_prune_landing.sql`, which deletes the older copies of each year from landing.
+- The run's date is its `ingest_date`, so a rerun of the same day writes to the same prefix and every step skips what it already did.
+- Other failures retry twice, after 2 and then 4 minutes. After the last try, an `on_failure_callback` publishes to an SNS topic, which emails the failure. There is no final `notify` task: a task that runs after a failure and succeeds would mark the whole run as successful.
+- A back-fill triggers the same DAG with the years to copy, for example `{"years": [2024]}`.
+- Catch-up is off. Airflow runs only while Docker does, and a missed night loses nothing, because the next copy of each file holds every day.
 
 ## Infrastructure (Terraform)
 
 - **Week 1 (`infra/terraform`):** S3 raw bucket (private, encrypted, versioned, HTTPS only, lifecycle rules), the IAM role and policy that let Snowflake read the bucket, a policy for the ingestion job to write to it, and a monthly AWS budget alert.
 - **Week 2 (`infra/snowflake`, a separate root with its own state):** the Snowflake provider: database, schemas, X-Small warehouse with 60-second auto-suspend, resource monitor, roles, storage integration, file format and stage. In `infra/terraform`, a `weatherstream-ingest` role for the ingestion job.
+- **Week 4 (`infra/terraform`):** an SNS topic for failure alerts with an email subscription, and permission for the ingest role to publish to it.
 - State is local for now (gitignored).
 
 ## CI (GitHub Actions)
 
-Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `infra/snowflake`, plus ruff and pytest for `ingestion/`. Week 3: `dbt parse` for `warehouse/`, failing on any warning. Week 4 adds an Airflow DAG import test.
+Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `infra/snowflake`, plus ruff and pytest for `ingestion/`. Week 3: `dbt parse` for `warehouse/`, failing on any warning. Week 4: ruff, unit tests and an Airflow DAG import test for `orchestration/`, a `docker compose config` check, and a build of the Airflow image.
 
 ## Cost guardrails
 
@@ -130,6 +138,9 @@ Week 1: `terraform fmt -check` and `terraform validate`. Week 2: the same for `i
 | Snowflake Terraform | Separate root (`infra/snowflake`) | Same root as AWS | Separate state and credentials; a Snowflake change never needs AWS access |
 | Staging MERGE | dbt incremental model with a unique key | Hand-written `MERGE` run before dbt | dbt writes the `MERGE`; the contract and tests cover staging; one tool owns every transformation |
 | Landing columns | All text, plus file path, line and load time | Typed columns | `COPY INTO` never fails on a type, and typing lives in one place, under the contract |
+| Years copied each night | The newest two: yesterday's year and the one before | Only the current year | NOAA rewrites every yearly file daily and last year's file keeps growing; on Jan 1 the new year's file does not exist yet |
+| Alert channel | Email through an SNS topic, published as the ingest role | Slack webhook, or Airflow's SMTP email | No new accounts or credentials, the topic is in Terraform, and alerts go to a private inbox |
+| Failure alerts | `on_failure_callback` on every task | A final `notify` task | A task that runs after a failure and succeeds marks the run successful |
 
 ## Weekly plan
 
@@ -157,6 +168,7 @@ Claude drafts one pull request per week. Vishal reviews it and runs the steps th
 
 ## Open questions
 
-- How many years to back-fill? (Proposal above.)
-- Alert channel: email or a Slack webhook?
-- Landing growth: each night appends a full copy of the current year. Proposal: after a good `dbt build`, week 4 deletes landing rows older than the newest copy of each year. Staging never needs them, even for a full refresh.
+- How many years to back-fill? (Proposal above.) 2025 is loaded. Week 4 adds the `years` parameter, so the rest is one triggered run.
+- Alert channel: week 4 uses email through SNS, since this was still open. Confirm, or ask for a Slack webhook.
+- Years copied each night: week 4 copies the newest two instead of only the current year (see Raw zone). Accept or reject.
+- Landing growth: week 4 does the proposal. After a good `dbt build`, `prune_landing` deletes landing rows older than the newest copy of each year.
